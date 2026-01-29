@@ -21,6 +21,7 @@ export default function App() {
   const [charges, setCharges] = useState([])
   const [chargesMensuelles, setChargesMensuelles] = useState([])
   const [facturesSpontanees, setFacturesSpontanees] = useState([])
+  const [beneficiaires, setBeneficiaires] = useState([])
 
   // Chargement initial
   useEffect(() => {
@@ -64,12 +65,19 @@ export default function App() {
     const { data: cm } = await supabase.from('charges_mensuelles').select('*')
     setChargesMensuelles(cm || [])
 
-    // Factures spontanées (remplace encaissements_divers)
+    // Factures spontanées
     const { data: fs } = await supabase
       .from('factures_spontanees')
       .select('*')
       .order('created_at', { ascending: false })
     setFacturesSpontanees(fs || [])
+
+    // Bénéficiaires (pour liste auto paiements directs)
+    const { data: benef } = await supabase
+      .from('beneficiaires')
+      .select('*')
+      .order('nom')
+    setBeneficiaires(benef || [])
 
     setLoading(false)
   }
@@ -109,6 +117,7 @@ export default function App() {
     chargesMensuelles,
     setChargesMensuelles,
     facturesSpontanees,
+    beneficiaires,
     reload: loadAll
   }
 

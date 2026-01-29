@@ -1,10 +1,17 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { Plus, HardHat, ChevronDown, Edit, Trash2, FileText, Banknote, Shield, Receipt, Calendar, History, AlertTriangle } from 'lucide-react'
+import { Plus, HardHat, ChevronDown, Edit, Trash2, FileText, Banknote, Shield, Receipt, Calendar, History, AlertTriangle, CheckCircle } from 'lucide-react'
 import Modal from '../components/Modal'
 import { fmt, fmtDate, MDATA, TODAY } from '../lib/utils'
 
-export default function Produits({ chantiers, facturesSpontanees, reload }) {
+// Types de paiement direct
+const TYPES_PD = [
+  'DC4 Sous-traitant',
+  'Cession créance fournisseur',
+  'Cession créance prestataire'
+]
+
+export default function Produits({ chantiers, facturesSpontanees, beneficiaires, reload }) {
   const [expanded, setExpanded] = useState(null)
   const [modal, setModal] = useState(null)
   const [modalData, setModalData] = useState(null)
@@ -21,9 +28,14 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       client_email: chantier.client_email || '',
       client_delai: chantier.client_delai || 30,
       marche_ht: chantier.marche_ht,
-      taux_rg: chantier.taux_rg || 0
+      taux_rg: chantier.taux_rg || 0,
+      date_reception: chantier.date_reception || '',
+      delai_liberation_rg: chantier.delai_liberation_rg || 12,
+      rg_liberee: chantier.rg_liberee || false,
+      date_liberation_rg_effective: chantier.date_liberation_rg_effective || ''
     } : {
-      nom: '', client: '', client_email: '', client_delai: 30, marche_ht: '', taux_rg: 5
+      nom: '', client: '', client_email: '', client_delai: 30, marche_ht: '', taux_rg: 5,
+      date_reception: '', delai_liberation_rg: 12, rg_liberee: false, date_liberation_rg_effective: ''
     })
     setModal('chantier')
   }
@@ -35,7 +47,11 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       client_email: form.client_email,
       client_delai: Number(form.client_delai) || 30,
       marche_ht: Number(form.marche_ht) || 0,
-      taux_rg: Number(form.taux_rg) || 0
+      taux_rg: Number(form.taux_rg) || 0,
+      date_reception: form.date_reception || null,
+      delai_liberation_rg: Number(form.delai_liberation_rg) || 12,
+      rg_liberee: form.rg_liberee || false,
+      date_liberation_rg_effective: form.date_liberation_rg_effective || null
     }
     if (modalData?.id) {
       await supabase.from('chantiers').update(data).eq('id', modalData.id)
@@ -61,9 +77,10 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
     setForm(avenant ? {
       intitule: avenant.intitule,
       montant: avenant.montant,
-      date_avenant: avenant.date_avenant || ''
+      date_avenant: avenant.date_avenant || '',
+      commentaire: avenant.commentaire || ''
     } : {
-      intitule: '', montant: '', date_avenant: ''
+      intitule: '', montant: '', date_avenant: '', commentaire: ''
     })
     setModal('avenant')
   }
@@ -72,7 +89,8 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
     const data = {
       intitule: form.intitule,
       montant: Number(form.montant) || 0,
-      date_avenant: form.date_avenant || null
+      date_avenant: form.date_avenant || null,
+      commentaire: form.commentaire || null
     }
     if (modalData.avenant?.id) {
       await supabase.from('avenants_marche').update(data).eq('id', modalData.avenant.id)
@@ -96,16 +114,18 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
   const openAvanceModal = (chantier, avance = null) => {
     setModalData({ chantier, avance })
     setForm(avance ? {
+      libelle: avance.libelle || '',
       montant: avance.montant,
       date_versement: avance.date_versement || ''
     } : {
-      montant: '', date_versement: ''
+      libelle: 'Avance démarrage', montant: '', date_versement: ''
     })
     setModal('avance')
   }
 
   const saveAvance = async () => {
     const data = {
+      libelle: form.libelle || 'Avance démarrage',
       montant: Number(form.montant) || 0,
       date_versement: form.date_versement || null
     }
@@ -126,7 +146,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
   }
 
   // ============================================================
-  // HANDLERS PAIEMENT DIRECT (DC4 / Cession)
+  // HANDLERS PAIEMENT DIRECT
   // ============================================================
   const openPDModal = (chantier, pd = null) => {
     setModalData({ chantier, pd })
@@ -134,9 +154,10 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       beneficiaire: pd.beneficiaire,
       type: pd.type,
       montant_initial: pd.montant_initial,
-      date_contrat: pd.date_contrat || ''
+      date_contrat: pd.date_contrat || '',
+      commentaire: pd.commentaire || ''
     } : {
-      beneficiaire: '', type: 'Sous-traitant', montant_initial: '', date_contrat: ''
+      beneficiaire: '', type: 'DC4 Sous-traitant', montant_initial: '', date_contrat: '', commentaire: ''
     })
     setModal('paiement_direct')
   }
@@ -146,12 +167,17 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       beneficiaire: form.beneficiaire,
       type: form.type,
       montant_initial: Number(form.montant_initial) || 0,
-      date_contrat: form.date_contrat || null
+      date_contrat: form.date_contrat || null,
+      commentaire: form.commentaire || null
     }
     if (modalData.pd?.id) {
       await supabase.from('paiements_directs').update(data).eq('id', modalData.pd.id)
     } else {
       await supabase.from('paiements_directs').insert({ ...data, chantier_id: modalData.chantier.id })
+    }
+    // Ajouter le bénéficiaire à la liste s'il n'existe pas
+    if (form.beneficiaire && !beneficiaires.find(b => b.nom === form.beneficiaire)) {
+      await supabase.from('beneficiaires').insert({ nom: form.beneficiaire })
     }
     setModal(null)
     reload()
@@ -172,9 +198,10 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
     setForm(avenantPD ? {
       intitule: avenantPD.intitule,
       montant: avenantPD.montant,
-      date_avenant: avenantPD.date_avenant || ''
+      date_avenant: avenantPD.date_avenant || '',
+      commentaire: avenantPD.commentaire || ''
     } : {
-      intitule: '', montant: '', date_avenant: ''
+      intitule: '', montant: '', date_avenant: '', commentaire: ''
     })
     setModal('avenant_pd')
   }
@@ -183,7 +210,8 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
     const data = {
       intitule: form.intitule,
       montant: Number(form.montant) || 0,
-      date_avenant: form.date_avenant || null
+      date_avenant: form.date_avenant || null,
+      commentaire: form.commentaire || null
     }
     if (modalData.avenantPD?.id) {
       await supabase.from('avenants_pd').update(data).eq('id', modalData.avenantPD.id)
@@ -222,19 +250,20 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       echeance_legale: situation.echeance_legale || '',
       mois_reglement_prevu: situation.mois_reglement_prevu || '',
       date_reglement: situation.date_reglement || '',
+      montant_regle: situation.montant_regle || '',
+      commentaire_ecart: situation.commentaire_ecart || '',
       comm_reglement: situation.comm_reglement || '',
       paiements_directs: situation.situation_pd?.map(sp => ({ pd_id: sp.paiement_direct_id, montant: sp.montant })) || []
     } : {
       mois: '', prevu: '', comm_prevu: '',
       num_facture: '', date_facture: '', brut: '', rg: '', resorption: '', revision: '', penalites: '', autres_retenues: '',
       echeance_legale: '', mois_reglement_prevu: '',
-      date_reglement: '', comm_reglement: '',
+      date_reglement: '', montant_regle: '', commentaire_ecart: '', comm_reglement: '',
       paiements_directs: []
     })
     setModal('situation')
   }
 
-  // Calcul auto échéance légale quand date facture change
   const handleDateFactureChange = (dateFacture) => {
     const delai = modalData?.chantier?.client_delai || 30
     let echeance = ''
@@ -255,7 +284,6 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
     })
   }
 
-  // Calcul auto RG quand brut change
   const handleBrutChange = (brut) => {
     const tauxRG = modalData?.chantier?.taux_rg || 0
     const rgAuto = tauxRG > 0 ? Math.round(Number(brut) * tauxRG / 100) : ''
@@ -291,6 +319,8 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       echeance_legale: form.echeance_legale || null,
       mois_reglement_prevu: form.mois_reglement_prevu || null,
       date_reglement: form.date_reglement || null,
+      montant_regle: form.montant_regle ? Number(form.montant_regle) : null,
+      commentaire_ecart: form.commentaire_ecart || null,
       comm_reglement: form.comm_reglement || null,
       statut
     }
@@ -409,6 +439,20 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
   }
 
   // ============================================================
+  // HANDLERS BÉNÉFICIAIRES
+  // ============================================================
+  const openBeneficiairesModal = () => {
+    setModal('beneficiaires')
+  }
+
+  const deleteBeneficiaire = async (id) => {
+    if (confirm('Supprimer ce bénéficiaire de la liste ?')) {
+      await supabase.from('beneficiaires').delete().eq('id', id)
+      reload()
+    }
+  }
+
+  // ============================================================
   // HELPERS
   // ============================================================
   const getPDConsommation = (chantier, pdId) => {
@@ -431,6 +475,17 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
       if (sit.resorption) resorbe += sit.resorption
     })
     return resorbe
+  }
+
+  const getTotalRG = (chantier) => {
+    return chantier.situations?.reduce((s, sit) => s + (sit.rg || 0), 0) || 0
+  }
+
+  const getDateLiberationRG = (chantier) => {
+    if (!chantier.date_reception) return null
+    const d = new Date(chantier.date_reception)
+    d.setMonth(d.getMonth() + (chantier.delai_liberation_rg || 12))
+    return d.toISOString().split('T')[0]
   }
 
   // ============================================================
@@ -462,6 +517,8 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
           const totalMarche = (ch.marche_ht || 0) + (ch.avenants_marche?.reduce((s, a) => s + (a.montant || 0), 0) || 0)
           const avance = ch.avances?.[0]
           const avanceResorbee = avance ? getAvanceResorbee(ch) : 0
+          const totalRG = getTotalRG(ch)
+          const dateLiberationRG = getDateLiberationRG(ch)
           const isExpanded = expanded === ch.id
 
           return (
@@ -489,6 +546,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                       {ch.situations?.length > 0 && (
                         <span className="badge badge-blue">{ch.situations.length} situation{ch.situations.length > 1 ? 's' : ''}</span>
                       )}
+                      {ch.rg_liberee && <span className="badge badge-emerald">RG libérée</span>}
                     </div>
                   </div>
                 </div>
@@ -499,7 +557,12 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
               </div>
 
               <div style={{ padding: '0.75rem 1.5rem', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
-                <span className="text-sm text-slate">RG bloquée: {fmt(totalMarche * ch.taux_rg / 100)}</span>
+                <div style={{ display: 'flex', gap: '1.5rem' }}>
+                  <span className="text-sm text-slate">RG retenue: {fmt(totalRG)}</span>
+                  {dateLiberationRG && (
+                    <span className="text-sm text-slate">Libération: {fmtDate(dateLiberationRG)}</span>
+                  )}
+                </div>
                 <ChevronDown size={20} color="#64748b" style={{ transform: isExpanded ? 'rotate(180deg)' : '', transition: '0.2s' }} />
               </div>
 
@@ -514,11 +577,9 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                     <button className="btn btn-secondary btn-sm" onClick={() => openAvenantModal(ch)}>
                       <Plus size={14} /> Avenant marché
                     </button>
-                    {!avance && (
-                      <button className="btn btn-secondary btn-sm" onClick={() => openAvanceModal(ch)}>
-                        <Plus size={14} /> Avance
-                      </button>
-                    )}
+                    <button className="btn btn-secondary btn-sm" onClick={() => openAvanceModal(ch, avance)}>
+                      {avance ? <Edit size={14} /> : <Plus size={14} />} Avance
+                    </button>
                     <button className="btn btn-secondary btn-sm" onClick={() => openPDModal(ch)}>
                       <Plus size={14} /> Paiement direct
                     </button>
@@ -540,6 +601,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                             <th>Intitulé</th>
                             <th style={{ textAlign: 'right' }}>Montant</th>
                             <th style={{ textAlign: 'center' }}>Date</th>
+                            <th>Commentaire</th>
                             <th style={{ width: 80 }}></th>
                           </tr>
                         </thead>
@@ -549,6 +611,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                               <td>{av.intitule}</td>
                               <td style={{ textAlign: 'right', color: '#059669', fontWeight: 600 }}>+{fmt(av.montant)}</td>
                               <td style={{ textAlign: 'center' }}>{fmtDate(av.date_avenant)}</td>
+                              <td className="text-sm text-slate">{av.commentaire || '-'}</td>
                               <td>
                                 <div style={{ display: 'flex', gap: '0.25rem' }}>
                                   <button className="btn btn-sm" style={{ padding: '0.25rem' }} onClick={() => openAvenantModal(ch, av)}>
@@ -570,7 +633,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                   {avance && (
                     <div className="info-box info-box-cyan" style={{ marginBottom: '1.5rem' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                        <div className="section-title" style={{ marginBottom: 0 }}><Banknote size={16} /> Avance démarrage</div>
+                        <div className="section-title" style={{ marginBottom: 0 }}><Banknote size={16} /> {avance.libelle || 'Avance démarrage'}</div>
                         <div style={{ display: 'flex', gap: '0.25rem' }}>
                           <button className="btn btn-sm" onClick={() => openAvanceModal(ch, avance)}>
                             <Edit size={14} />
@@ -601,10 +664,43 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                     </div>
                   )}
 
+                  {/* RG À LIBÉRER */}
+                  {totalRG > 0 && (
+                    <div className={`info-box ${ch.rg_liberee ? 'info-box-emerald' : 'info-box-orange'}`} style={{ marginBottom: '1.5rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div className="section-title" style={{ marginBottom: 0 }}>
+                          {ch.rg_liberee ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
+                          {' '}Retenue de garantie
+                        </div>
+                        <span className={`badge ${ch.rg_liberee ? 'badge-emerald' : 'badge-orange'}`}>
+                          {ch.rg_liberee ? 'Libérée' : 'En attente'}
+                        </span>
+                      </div>
+                      <div className="grid grid-4" style={{ marginTop: '0.75rem' }}>
+                        <div>
+                          <p className="text-xs text-slate">Montant RG</p>
+                          <p className="font-semibold">{fmt(totalRG)}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate">Réception</p>
+                          <p className="font-semibold">{fmtDate(ch.date_reception) || 'Non renseignée'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate">Libération prévue</p>
+                          <p className="font-semibold">{dateLiberationRG ? fmtDate(dateLiberationRG) : '-'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate">Libération effective</p>
+                          <p className="font-semibold">{fmtDate(ch.date_liberation_rg_effective) || '-'}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* PAIEMENTS DIRECTS */}
                   {ch.paiements_directs?.length > 0 && (
                     <div style={{ marginBottom: '1.5rem' }}>
-                      <div className="section-title"><Shield size={16} /> Paiements directs (DC4 / Cessions)</div>
+                      <div className="section-title"><Shield size={16} /> Paiements directs</div>
                       {ch.paiements_directs.map(pd => {
                         const plafond = getPDPlafond(pd)
                         const consomme = getPDConsommation(ch, pd.id)
@@ -616,9 +712,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                               <div>
                                 <span className="font-semibold">{pd.beneficiaire}</span>
-                                <span className={`badge ${pd.type === 'Sous-traitant' ? 'badge-purple' : 'badge-blue'}`} style={{ marginLeft: '0.5rem' }}>
-                                  {pd.type === 'Sous-traitant' ? 'DC4' : 'Cession'}
-                                </span>
+                                <span className="badge badge-purple" style={{ marginLeft: '0.5rem' }}>{pd.type}</span>
                               </div>
                               <div style={{ display: 'flex', gap: '0.25rem' }}>
                                 <button className="btn btn-sm" style={{ padding: '0.25rem' }} onClick={() => openAvenantPDModal(ch, pd)} title="Ajouter avenant">
@@ -632,6 +726,10 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                                 </button>
                               </div>
                             </div>
+
+                            {pd.commentaire && (
+                              <p className="text-sm text-slate" style={{ marginBottom: '0.5rem', fontStyle: 'italic' }}>{pd.commentaire}</p>
+                            )}
 
                             <div style={{ display: 'flex', gap: '2rem', fontSize: '0.875rem', marginBottom: '0.5rem' }}>
                               <span>Contrat: <strong>{fmt(pd.montant_initial)}</strong></span>
@@ -654,13 +752,12 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                             </div>
                             <p className="text-xs text-slate" style={{ marginTop: '0.25rem' }}>{pct.toFixed(0)}% consommé</p>
 
-                            {/* Liste avenants PD */}
                             {pd.avenants_pd?.length > 0 && (
                               <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
                                 <p className="text-xs text-slate" style={{ marginBottom: '0.5rem' }}>Avenants :</p>
                                 {pd.avenants_pd.map(apd => (
                                   <div key={apd.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.25rem 0' }}>
-                                    <span className="text-sm">{apd.intitule} - <strong style={{ color: '#059669' }}>+{fmt(apd.montant)}</strong></span>
+                                    <span className="text-sm">{apd.intitule} - <strong style={{ color: '#059669' }}>+{fmt(apd.montant)}</strong> {apd.commentaire && <span className="text-slate">({apd.commentaire})</span>}</span>
                                     <div style={{ display: 'flex', gap: '0.25rem' }}>
                                       <button className="btn btn-sm" style={{ padding: '0.125rem' }} onClick={() => openAvenantPDModal(ch, pd, apd)}>
                                         <Edit size={12} color="#64748b" />
@@ -693,7 +790,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                               <th style={{ textAlign: 'right' }}>Prévu</th>
                               <th>Facture</th>
                               <th style={{ textAlign: 'right' }}>Net</th>
-                              <th style={{ textAlign: 'center' }}>Échéance légale</th>
+                              <th style={{ textAlign: 'right' }}>Réglé</th>
                               <th style={{ textAlign: 'center' }}>Règlement prévu</th>
                               <th style={{ textAlign: 'center' }}>Statut</th>
                               <th style={{ width: 120 }}></th>
@@ -704,6 +801,7 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                               const moisLabel = MDATA.find(m => m.key === sit.mois)?.full || sit.mois
                               const moisReglementLabel = MDATA.find(m => m.key === sit.mois_reglement_prevu)?.label || '-'
                               const hasReports = sit.historique_reports?.length > 0
+                              const ecart = sit.montant_regle && sit.net ? sit.montant_regle - sit.net : null
 
                               return (
                                 <tr key={sit.id}>
@@ -711,7 +809,14 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                                   <td style={{ textAlign: 'right' }}>{fmt(sit.prevu)}</td>
                                   <td>{sit.num_facture || '-'}</td>
                                   <td style={{ textAlign: 'right', color: '#059669', fontWeight: 600 }}>{sit.net != null ? fmt(sit.net) : '-'}</td>
-                                  <td style={{ textAlign: 'center' }} className="text-slate">{fmtDate(sit.echeance_legale)}</td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    {sit.montant_regle != null ? (
+                                      <span style={{ color: ecart && ecart !== 0 ? '#f59e0b' : '#059669', fontWeight: 600 }}>
+                                        {fmt(sit.montant_regle)}
+                                        {ecart && ecart !== 0 && <span className="text-xs"> ({ecart > 0 ? '+' : ''}{fmt(ecart)})</span>}
+                                      </span>
+                                    ) : '-'}
+                                  </td>
                                   <td style={{ textAlign: 'center' }}>
                                     <span className={hasReports ? 'text-orange font-semibold' : ''}>
                                       {moisReglementLabel}
@@ -858,6 +963,38 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                 <input type="number" value={form.taux_rg || ''} onChange={e => setForm({...form, taux_rg: e.target.value})} />
               </div>
             </div>
+            
+            {/* Section RG */}
+            <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid #e2e8f0' }}>
+              <h4 style={{ color: '#059669', fontWeight: 600, marginBottom: '1rem' }}>🔒 Retenue de garantie</h4>
+              <div className="grid grid-2" style={{ gap: '1rem' }}>
+                <div className="form-group">
+                  <label>Date de réception</label>
+                  <input type="date" value={form.date_reception || ''} onChange={e => setForm({...form, date_reception: e.target.value})} />
+                </div>
+                <div className="form-group">
+                  <label>Délai libération RG (mois)</label>
+                  <input type="number" value={form.delai_liberation_rg || ''} onChange={e => setForm({...form, delai_liberation_rg: e.target.value})} />
+                </div>
+              </div>
+              <div className="grid grid-2" style={{ gap: '1rem' }}>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input 
+                      type="checkbox" 
+                      checked={form.rg_liberee || false} 
+                      onChange={e => setForm({...form, rg_liberee: e.target.checked})}
+                      style={{ width: 'auto' }}
+                    />
+                    RG libérée
+                  </label>
+                </div>
+                <div className="form-group">
+                  <label>Date libération effective</label>
+                  <input type="date" value={form.date_liberation_rg_effective || ''} onChange={e => setForm({...form, date_liberation_rg_effective: e.target.value})} />
+                </div>
+              </div>
+            </div>
           </div>
           <div className="modal-footer">
             <button className="btn btn-secondary" onClick={() => setModal(null)}>Annuler</button>
@@ -882,6 +1019,10 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
               <label>Date</label>
               <input type="date" value={form.date_avenant || ''} onChange={e => setForm({...form, date_avenant: e.target.value})} />
             </div>
+            <div className="form-group">
+              <label>Commentaire</label>
+              <input type="text" value={form.commentaire || ''} onChange={e => setForm({...form, commentaire: e.target.value})} placeholder="Note libre..." />
+            </div>
           </div>
           <div className="modal-footer">
             <button className="btn btn-secondary" onClick={() => setModal(null)}>Annuler</button>
@@ -892,8 +1033,12 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
 
       {/* Modal Avance */}
       {modal === 'avance' && (
-        <Modal title={modalData?.avance ? 'Modifier avance' : 'Avance démarrage'} onClose={() => setModal(null)}>
+        <Modal title={modalData?.avance ? 'Modifier avance' : 'Nouvelle avance'} onClose={() => setModal(null)}>
           <div className="modal-body">
+            <div className="form-group">
+              <label>Libellé</label>
+              <input type="text" value={form.libelle || ''} onChange={e => setForm({...form, libelle: e.target.value})} placeholder="Avance démarrage" />
+            </div>
             <div className="form-group">
               <label>Montant (€) *</label>
               <input type="number" value={form.montant || ''} onChange={e => setForm({...form, montant: e.target.value})} />
@@ -916,13 +1061,23 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
           <div className="modal-body">
             <div className="form-group">
               <label>Bénéficiaire *</label>
-              <input type="text" value={form.beneficiaire || ''} onChange={e => setForm({...form, beneficiaire: e.target.value})} />
+              <input 
+                type="text" 
+                list="beneficiaires-list"
+                value={form.beneficiaire || ''} 
+                onChange={e => setForm({...form, beneficiaire: e.target.value})} 
+                placeholder="Saisir ou sélectionner..."
+              />
+              <datalist id="beneficiaires-list">
+                {beneficiaires.map(b => (
+                  <option key={b.id} value={b.nom} />
+                ))}
+              </datalist>
             </div>
             <div className="form-group">
               <label>Type</label>
-              <select value={form.type || 'Sous-traitant'} onChange={e => setForm({...form, type: e.target.value})}>
-                <option value="Sous-traitant">Sous-traitant (DC4)</option>
-                <option value="Fournisseur">Fournisseur (Cession)</option>
+              <select value={form.type || 'DC4 Sous-traitant'} onChange={e => setForm({...form, type: e.target.value})}>
+                {TYPES_PD.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
             <div className="form-group">
@@ -933,10 +1088,49 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
               <label>Date contrat</label>
               <input type="date" value={form.date_contrat || ''} onChange={e => setForm({...form, date_contrat: e.target.value})} />
             </div>
+            <div className="form-group">
+              <label>Commentaire</label>
+              <input type="text" value={form.commentaire || ''} onChange={e => setForm({...form, commentaire: e.target.value})} placeholder="Note libre..." />
+            </div>
+            {beneficiaires.length > 0 && (
+              <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }}>
+                <button className="btn btn-sm text-slate" onClick={openBeneficiairesModal}>
+                  Gérer la liste des bénéficiaires ({beneficiaires.length})
+                </button>
+              </div>
+            )}
           </div>
           <div className="modal-footer">
             <button className="btn btn-secondary" onClick={() => setModal(null)}>Annuler</button>
             <button className="btn btn-primary" onClick={savePD}>{modalData?.pd ? 'Enregistrer' : 'Ajouter'}</button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal Gestion Bénéficiaires */}
+      {modal === 'beneficiaires' && (
+        <Modal title="Gérer les bénéficiaires" onClose={() => setModal('paiement_direct')}>
+          <div className="modal-body">
+            <p className="text-sm text-slate" style={{ marginBottom: '1rem' }}>
+              Liste des bénéficiaires enregistrés (disponibles pour tous les chantiers)
+            </p>
+            {beneficiaires.length === 0 ? (
+              <p className="text-sm text-slate text-center">Aucun bénéficiaire</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {beneficiaires.map(b => (
+                  <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem', background: '#f8fafc', borderRadius: '0.5rem' }}>
+                    <span>{b.nom}</span>
+                    <button className="btn btn-sm btn-danger" style={{ padding: '0.25rem' }} onClick={() => deleteBeneficiaire(b.id)}>
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="modal-footer">
+            <button className="btn btn-secondary" onClick={() => setModal('paiement_direct')}>Retour</button>
           </div>
         </Modal>
       )}
@@ -956,6 +1150,10 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
             <div className="form-group">
               <label>Date</label>
               <input type="date" value={form.date_avenant || ''} onChange={e => setForm({...form, date_avenant: e.target.value})} />
+            </div>
+            <div className="form-group">
+              <label>Commentaire</label>
+              <input type="text" value={form.commentaire || ''} onChange={e => setForm({...form, commentaire: e.target.value})} placeholder="Note libre..." />
             </div>
           </div>
           <div className="modal-footer">
@@ -1103,6 +1301,16 @@ export default function Produits({ chantiers, facturesSpontanees, reload }) {
                 <div className="form-group">
                   <label>Date règlement réel</label>
                   <input type="date" value={form.date_reglement || ''} onChange={e => setForm({...form, date_reglement: e.target.value})} />
+                </div>
+              </div>
+              <div className="grid grid-2" style={{ gap: '1rem' }}>
+                <div className="form-group">
+                  <label>Montant réglé (€)</label>
+                  <input type="number" value={form.montant_regle || ''} onChange={e => setForm({...form, montant_regle: e.target.value})} placeholder="Si différent du net..." />
+                </div>
+                <div className="form-group">
+                  <label>Commentaire écart</label>
+                  <input type="text" value={form.commentaire_ecart || ''} onChange={e => setForm({...form, commentaire_ecart: e.target.value})} placeholder="Explication si écart..." />
                 </div>
               </div>
               <div className="form-group">
